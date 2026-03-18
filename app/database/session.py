@@ -1,16 +1,17 @@
-from sqlalchemy import create_engine
+from sqlalchemy.ext.asyncio import create_async_engine, AsyncSession
+from sqlalchemy.orm import sessionmaker
 from sqlmodel import SQLModel, Session
 from app.database.models import Shipment
 from typing import Annotated
 from fastapi import Depends
-
-engine = create_engine(
-    url="sqlite:///shipment.db",
+from app.config import settings
+engine = create_async_engine(
+    url=settings.DATABASE_URL,
     echo=True,
-    connect_args={"check_same_thread": False}
 )
-def create_db_tables():
-    SQLModel.metadata.create_all(bind=engine)
+async def create_db_tables():
+    async with engine.begin() as connection:
+        await connection.run_sync(SQLModel.metadata.create_all)
 
 # session = Session(bind=engine)
 # session.get(Shipment,
@@ -18,9 +19,14 @@ def create_db_tables():
 # session.add(Shipment(id=12071))
 # session.commit()
 
-def get_session():
-    with Session(bind=engine) as session:
+async def get_session():
+    async_session = sessionmaker(
+        bind=engine,
+        class_=AsyncSession,
+        expire_on_commit=False,
+    )
+    async with async_session() as session:
         yield session
 
 
-SessionDep = Annotated[Session, Depends(get_session)]
+SessionDep = Annotated[AsyncSession, Depends(get_session)]
